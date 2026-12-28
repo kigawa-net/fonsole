@@ -1,6 +1,7 @@
 package net.kigawa.fonsole.editor
 
 import com.mongodb.client.model.Filters
+import com.mongodb.client.model.Projections
 import com.mongodb.client.model.Sorts
 import com.mongodb.client.model.Updates
 import kotlinx.coroutines.*
@@ -193,6 +194,11 @@ class BackupEditor(
         }
     }
 
+    // 削除候補の抽出には rootDirectory(バックアップごとの全ファイルツリー、1 件あたり MB 超)が不要。
+    // 持ったまま find + sort すると BackupDocument が 100 MB を超えた時点で
+    // QueryExceededMemoryLimitNoDiskUseAllowed (error 292) で失敗し、クリーンアップが永久に止まる。
+    // 2026-12-27 に 466 件 (390 MB) で発生。projection で除外して sort 対象を小さくする。
+    // (削除は removeBackup が 1 件ずつ rootDirectory を持つ文書を読んで行うので影響しない)
     suspend fun markToRemove(
         backups: List<ObjectId>,
     ) {
@@ -209,7 +215,8 @@ class BackupEditor(
                     Filters.`in`<ObjectId>("_id", backups),
                     Filters.not(Filters.eq(BackupDocument::removeRequest.name, true))
                 ),
-            ).sort(Sorts.descending(BackupDocument::endDate.name))
+            ).projection(Projections.exclude(BackupDocument::rootDirectory.name))
+                .sort(Sorts.descending(BackupDocument::endDate.name))
                 .filter {
                     if (it.endDate == null) return@filter true
                     if (it.endDate > nextLatestDate) return@filter true
