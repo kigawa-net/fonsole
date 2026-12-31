@@ -217,6 +217,9 @@ class BackupEditor(
                 ),
             ).projection(Projections.exclude(BackupDocument::rootDirectory.name))
                 .sort(Sorts.descending(BackupDocument::endDate.name))
+                // バックアップが増えると sort がメモリ制限 (error 292 QueryExceededMemoryLimit)
+                // で失敗するため、ディスク使用を許可する
+                .allowDiskUse(true)
                 .filter {
                     if (it.endDate == null) return@filter true
                     if (it.endDate > nextLatestDate) return@filter true
